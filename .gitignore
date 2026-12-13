@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.bun-install-cache/
+
+# Build / dist
+dist/
+build/
+*.tsbuildinfo
+
+# Wrangler / Cloudflare
+.wrangler/
+.dev.vars
+wrangler.jsonc.local
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+*.log
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# Test coverage
+coverage/
+.nyc_output/
