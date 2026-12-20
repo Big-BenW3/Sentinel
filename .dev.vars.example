@@ -1,0 +1,12 @@
+# Copy to .dev.vars for `wrangler dev` (never commit .dev.vars — it is gitignored)
+BOT_TOKEN=
+TELEGRAM_SECRET=
+GITHUB_APP_ID=
+GITHUB_APP_PEM=
+GITHUB_WEBHOOK_SECRET=
+WORKER_HMAC_SECRET=
+VAULT_KEY=
+RUNNER_REPO=Big-BenW3/sentinel-runner
+RUNNER_WORKFLOW=sentinel.yml
+RUNNER_INSTALLATION_ID=
+GITHUB_APP_SLUG=sentinel

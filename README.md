@@ -97,7 +97,7 @@ Sentinel: [Approve & Merge] [View Diff] [Close]
 
 ---
 
-## Repository layout (planned)
+## Repository layout
 
 ```
 spec/
@@ -105,13 +105,16 @@ spec/
   HANDOFF.md                # Deploy-only guide for your friend
   IMPLEMENTATION_PLAN.md    # Phased build plan derived from the specs
 README.md           # You are here
-src/                # Cloudflare Worker source (brain)
-.runner/            # Central GitHub Actions workflows
-tests/              # vitest + act tests
+src/                # Cloudflare Worker source (brain): telegram/, github, db, vault, runner, fix
+migrations/         # D1 schema (additive only in v1)
+.runner/            # Central runner workflow + scripts (copied into sentinel-runner repo)
+tests/              # vitest unit/integration tests
 .wrangler/          # Local dev config
 .gitignore
 LICENSE
 ```
+
+Implementation status: Phases 0–6 of `spec/IMPLEMENTATION_PLAN.md` are implemented (Worker, vault, Telegram commands, GitHub App client, runner scripts/workflow, fix loop, CI). Remaining before go-live is the infra track in `spec/HANDOFF.md` §6: real D1/KV ids in `wrangler.jsonc`, Worker secrets, GitHub App creation, the `sentinel-runner` repo + `sentinel-e2e` environment, then `wrangler deploy` + Telegram `setWebhook`.
 
 ---
 

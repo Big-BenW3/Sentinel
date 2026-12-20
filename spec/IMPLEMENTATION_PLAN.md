@@ -1,7 +1,7 @@
 # Sentinel — Implementation Plan
 
 **Source specs:** [`PRD.md`](./PRD.md) (product contract), [`HANDOFF.md`](./HANDOFF.md) (infra/deploy owner), [`../README.md`](../README.md) (overview, commands, stack, commit style)
-**Status:** Draft plan derived from those specs. No code exists yet (`src/`, runner, tests are all planned).
+**Status:** Implemented (Phases 0–6) on branch `feat/sentinel-implementation`. Remaining before go-live is the infra track (HANDOFF §6): real D1/KV ids, secrets, GitHub App, `sentinel-runner` repo. Decisions resolved as recommended in §9: D1 GitHub App install flow (no user OAuth), D2 tap-to-approve-then-merge, D3 pluggable fix engine (`src/fix.ts`, Workers AI when bound), D4 immediate delete + sweep.
 **Ownership split (from HANDOFF):** Infra owner = `wrangler.jsonc`, D1/KV provisioning, secrets, GitHub App, Runner Repo, Telegram webhook. Build agent = `src/*`, `.github/workflows/*` (runner), `tests/*`, test/fix logic.
 
 ---
