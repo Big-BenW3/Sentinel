@@ -159,11 +159,15 @@ export async function handleUpdate(env: Env, update: TelegramUpdate, deps: Handl
       if (!repoRow) return;
       const note = ((await env.VAULT.get(`fixnote:${telegramId}`, "text")) as string | null)
         ?? ((await env.VAULT.get(`voicenote:${telegramId}`, "text")) as string | null) ?? undefined;
+      // Apply AI patches to sentinel/fix-<scanId> first (when configured), then re-test that branch.
+      const fixBranch = `sentinel/fix-${scanId}`;
+      const applied = await tryApplyFix(env, deps, user, `${repoRow.owner}/${repoRow.name}`, repoRow.default_branch, fixBranch, scan.report_json, note || undefined).catch(() => false);
       await startScan(env, deps, {
         chatId, telegramId, userId: user.id,
-        repoFull: `${repoRow.owner}/${repoRow.name}`, branch: repoRow.default_branch, repoId: scan.repo_id,
+        repoFull: `${repoRow.owner}/${repoRow.name}`, branch: applied ? fixBranch : repoRow.default_branch, repoId: scan.repo_id,
         mode: "fix", issueIndex: a2 === "all" ? "all" : Number(a2), customNote: note || undefined,
       });
+      if (!applied) await deps.telegram.sendMessage(chatId, "Fix engine is not configured/active for this repo yet — runner will re-scan and report; no branch was patched.");
     }
     return;
   }
@@ -354,6 +358,37 @@ export async function handleUpdate(env: Env, update: TelegramUpdate, deps: Handl
     default:
       await deps.telegram.sendMessage(chatId, `Unknown command /${command}. ${HELP_TEXT.split("\n")[0]} Try /help.`);
   }
+}
+
+async function tryApplyFix(
+  env: Env,
+  deps: HandlerDeps,
+  user: { github_installation_id: number | null },
+  fullName: string,
+  baseBranch: string,
+  fixBranch: string,
+  reportJson: string | null,
+  note?: string,
+): Promise<boolean> {
+  const { makeAiFixEngine, applyPatchesViaGitHub } = await import("./fix");
+  const engine = makeAiFixEngine(env.AI as never);
+  if (!engine || !env.GITHUB_APP_ID || !env.GITHUB_APP_PEM || !user.github_installation_id) return false;
+  let issues: { title: string; detail?: string; file?: string }[] = [];
+  try {
+    const report = reportJson ? JSON.parse(reportJson) : {};
+    issues = report.issues ?? [];
+  } catch { return false; }
+  if (!issues.length) return false;
+  const token = await deps.github.installationToken(env.VAULT, env.GITHUB_APP_ID, env.GITHUB_APP_PEM, user.github_installation_id);
+  const baseSha = await deps.github.getRefSha(fullName, baseBranch, token);
+  const readFile = async (path: string) => {
+    const f = await deps.github.getFileContent(fullName, path, baseBranch, token);
+    return f ? atob(f.content.replaceAll("\n", "")) : null;
+  };
+  const patches = await engine.propose(issues, readFile, note);
+  if (!patches.length) return false;
+  await applyPatchesViaGitHub(deps.github, token, fullName, fixBranch, baseBranch, baseSha, patches);
+  return true;
 }
 
 async function handlePrAction(env: Env, deps: HandlerDeps, user: { github_installation_id: number | null }, data: string): Promise<boolean> {

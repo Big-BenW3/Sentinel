@@ -56,6 +56,7 @@ app.post("/runner/callback", async (c) => {
   const corr = await loadCorrelation(env, payload.correlation_id);
   if (!corr) return c.json({ error: "unknown correlation" }, 404);
   const telegram = new TelegramClient(env.BOT_TOKEN ?? "");
+  const github = new GitHubClient();
   const db = new Db(env.DB);
 
   if (payload.run_id) {
@@ -81,6 +82,21 @@ app.post("/runner/callback", async (c) => {
   if (payload.status === "done" || payload.status === "failed") {
     const issues = payload.issues ?? [];
     const isFix = corr.mode === "fix";
+    // Verified fix (clean re-test on the fix branch) -> Worker opens the PR (D2: user still approves merge).
+    if (isFix && payload.status === "done" && !issues.length && !payload.pr) {
+      const fixUser = await db.getUser(corr.telegramId);
+      if (fixUser?.github_installation_id && env.GITHUB_APP_ID && env.GITHUB_APP_PEM && corr.branch.startsWith("sentinel/fix-")) {
+        try {
+          const token = await github.installationToken(env.VAULT, env.GITHUB_APP_ID, env.GITHUB_APP_PEM, fixUser.github_installation_id);
+          const [o, n] = corr.repoFull.split("/");
+          const base = (await db.findRepo(o, n))?.default_branch ?? "main";
+          const pr = await github.createPullRequest(corr.repoFull, `sentinel: verified fix for ${corr.repoFull}`, corr.branch, base, "Opened by Sentinel after a clean re-test (evidence-first, PRD Journey C). Before/after screenshots are in the scan report above.", token);
+          payload.pr = { number: pr.number, url: pr.html_url, full_name: corr.repoFull };
+          const repoRow = await db.findRepo(o, n);
+          if (repoRow) await db.upsertPr(repoRow.id, pr.number, null, null, "open");
+        } catch { /* PR creation surfaces as a plain fixed message below */ }
+      }
+    }
     const finalStatus = payload.status === "failed" ? "failed" : isFix ? (issues.length ? "issues" : "fixed") : issues.length ? "issues" : "clean";
     await transitionScan(env, corr.scanId, finalStatus as never, payload.report ?? { issues });
     const user = await db.getUser(corr.telegramId);
