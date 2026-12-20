@@ -100,9 +100,11 @@ Sentinel: [Approve & Merge] [View Diff] [Close]
 ## Repository layout (planned)
 
 ```
-PRD.md              # Product specification (this repo's contract)
+spec/
+  PRD.md                    # Product specification (this repo's contract)
+  HANDOFF.md                # Deploy-only guide for your friend
+  IMPLEMENTATION_PLAN.md    # Phased build plan derived from the specs
 README.md           # You are here
-HANDOFF.md          # Deploy-only guide for your friend
 src/                # Cloudflare Worker source (brain)
 .runner/            # Central GitHub Actions workflows
 tests/              # vitest + act tests
@@ -120,7 +122,7 @@ LICENSE
 3. `npm test` — vitest for routes, vault crypto, HMAC verification.
 4. `act` — test GitHub Actions runner locally (recon + screenshots).
 
-Your friend handles `wrangler deploy`, D1 migrations, KV creation, and GitHub App setup. See `HANDOFF.md`.
+Your friend handles `wrangler deploy`, D1 migrations, KV creation, and GitHub App setup. See [`spec/HANDOFF.md`](spec/HANDOFF.md).
 
 ---
 
