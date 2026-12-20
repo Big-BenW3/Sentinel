@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci || npm install
+      - run: npm run typecheck
+      - run: npm test
+      - name: Runner script smoke test
+        run: |
+          node .runner/scripts/recon.mjs . >/dev/null
+          node -e "import('./.runner/scripts/mock-server.mjs').then(async m=>{const s=await m.startMockServer(0);const p=s.address().port;const r=await fetch('http://127.0.0.1:'+p+'/x?chaos=500');console.log('mock chaos status',r.status);s.close();})"

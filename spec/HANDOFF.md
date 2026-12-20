@@ -42,7 +42,7 @@ Set these as Cloudflare Worker secrets (`npx wrangler secret put <NAME>`):
 
 Apply migrations: `npx wrangler d1 migrations apply`
 
-Minimum tables (see `PRD.md` for full detail):
+Minimum tables (see `spec/PRD.md` for full detail):
 
 - `users(telegram_id UNIQUE, github_login, created_at)`
 - `repos(owner, name UNIQUE, installation_id, default_branch)`
@@ -148,7 +148,7 @@ D1 migrations are additive only; do not drop tables in v1.
 - `src/*` — Worker routes, Telegram handlers, vault crypto
 - `.github/workflows/*` — Runner jobs, recon, Playwright, CLI, API mocks
 - `tests/*` — vitest and act tests
-- `PRD.md`, `README.md` — Product contract
+- `spec/PRD.md`, `README.md` — Product contract
 
 If you find a bug in those files, report it to build agent; do not patch them directly.
 
