@@ -62,13 +62,19 @@ export class TelegramClient implements TelegramApi {
     return json.result;
   }
 
+  private normalizeExtra(extra: Record<string, unknown>): Record<string, unknown> {
+    const { inline_keyboard, ...rest } = extra as { inline_keyboard?: unknown };
+    if (inline_keyboard !== undefined) return { ...rest, reply_markup: { inline_keyboard } };
+    return extra;
+  }
+
   async sendMessage(chatId: number, text: string, extra: Record<string, unknown> = {}) {
-    const r = (await this.call("sendMessage", { chat_id: chatId, text, ...extra })) as { message_id?: number };
+    const r = (await this.call("sendMessage", { chat_id: chatId, text, ...this.normalizeExtra(extra) })) as { message_id?: number };
     return r ?? {};
   }
 
   async editMessageText(chatId: number, messageId: number, text: string, extra: Record<string, unknown> = {}) {
-    return this.call("editMessageText", { chat_id: chatId, message_id: messageId, text, ...extra });
+    return this.call("editMessageText", { chat_id: chatId, message_id: messageId, text, ...this.normalizeExtra(extra) });
   }
 
   async deleteMessage(chatId: number, messageId: number): Promise<boolean> {
