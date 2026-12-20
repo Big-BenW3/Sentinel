@@ -30,6 +30,8 @@ export interface Env {
   VAULT_KEY?: string;
   RUNNER_REPO?: string;
   RUNNER_WORKFLOW?: string;
+  RUNNER_INSTALLATION_ID?: string;
+  GITHUB_APP_SLUG?: string;
   AI?: {
     run: (model: string, inputs: Record<string, unknown>) => Promise<{ text?: string }>;
   };
