@@ -142,6 +142,22 @@ export class GitHubClient {
     await this.api("POST", `/repos/${runnerRepo}/actions/runs/${runId}/cancel`, undefined, token);
   }
 
+  async createRef(fullName: string, ref: string, sha: string, token: string): Promise<void> {
+    await this.api("POST", `/repos/${fullName}/git/refs`, { ref, sha }, token);
+  }
+
+  async getFileContent(fullName: string, path: string, ref: string, token: string): Promise<{ content: string; sha: string } | null> {
+    try {
+      return await this.api("GET", `/repos/${fullName}/contents/${path}?ref=${encodeURIComponent(ref)}`, undefined, token);
+    } catch {
+      return null;
+    }
+  }
+
+  async updateFileContent(fullName: string, path: string, branch: string, body: { message: string; content: string; sha: string }, token: string): Promise<void> {
+    await this.api("PUT", `/repos/${fullName}/contents/${path}`, { ...body, branch }, token);
+  }
+
   async createPullRequest(
     fullName: string,
     title: string,

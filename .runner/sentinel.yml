@@ -1,0 +1,138 @@
+# Sentinel central runner workflow.
+# Copy into the sentinel-runner repo as .github/workflows/sentinel.yml
+# (scripts/ alongside it at repo root). See spec/HANDOFF.md §5.
+# Secrets are read from the `sentinel-e2e` environment — NEVER from dispatch inputs.
+name: sentinel
+
+on:
+  workflow_dispatch:
+    inputs:
+      correlation_id: { required: true, type: string }
+      repo: { required: true, type: string }        # owner/name, or "" for URL scans
+      branch: { required: false, type: string, default: "main" }
+      sha: { required: false, type: string }
+      mode: { required: false, type: string, default: "scan" }   # scan | fix
+      target_url: { required: false, type: string }
+      issue_index: { required: false, type: string }
+      custom_note: { required: false, type: string }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: sentinel-e2e
+    env:
+      CALLBACK_URL: ${{ secrets.SENTINEL_CALLBACK_URL }}
+      WORKER_HMAC_SECRET: ${{ secrets.WORKER_HMAC_SECRET }}
+      NODE_VERSION: "20"
+    steps:
+      - name: Callback helper
+        run: |
+          cat > /tmp/callback.sh <<'EOS'
+          #!/usr/bin/env bash
+          # $1 = json payload (without correlation_id, added here)
+          PAYLOAD=$(printf '{"correlation_id":"%s",%s}' "$CORRELATION_ID" "${1#\{}")
+          SIG="sha256=$(printf '%s' "$PAYLOAD" | openssl dgst -sha256 -hmac "$WORKER_HMAC_SECRET" | awk '{print $NF}')"
+          curl -sS -X POST "$CALLBACK_URL/runner/callback" \
+            -H "content-type: application/json" -H "x-sentinel-signature: $SIG" \
+            -d "$PAYLOAD" || true
+          EOS
+          chmod +x /tmp/callback.sh
+          echo "CORRELATION_ID=${{ inputs.correlation_id }}" >> "$GITHUB_ENV"
+
+      - name: Checkout target repo
+        if: ${{ inputs.repo != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repo }}
+          ref: ${{ inputs.sha || inputs.branch }}
+          token: ${{ secrets.TARGET_REPO_TOKEN || github.token }}
+          path: target
+          fetch-depth: 2
+
+      - name: Recon
+        run: |
+          cd target 2>/dev/null || cd .
+          node ${{ github.workspace }}/scripts/recon.mjs . > /tmp/recon.json || true
+          cat /tmp/recon.json
+          /tmp/callback.sh '"stage":1'
+
+      - name: Diff scope
+        if: ${{ inputs.repo != '' }}
+        run: |
+          cd target
+          git diff --name-only HEAD~1 HEAD > /tmp/changed.txt 2>/dev/null || true
+          node ${{ github.workspace }}/scripts/recon.mjs . || true
+
+      - name: Setup Node
+        if: ${{ inputs.repo != '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install mocks (if configured)
+        run: |
+          node ${{ github.workspace }}/scripts/mock-server.mjs 4010 &
+          echo $! > /tmp/mock.pid
+          sleep 1
+          curl -s http://127.0.0.1:4010/health || true
+
+      - name: Run tests + capture evidence
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+          SENTINEL_E2E_SECRETS: ${{ toJSON(secrets) }}
+        run: |
+          mkdir -p evidence screenshots
+          cd target 2>/dev/null || true
+          # URL scan: screenshot the live page with Playwright if available
+          if [ -n "$TARGET_URL" ]; then
+            npx -y playwright install --with-deps chromium >/dev/null 2>&1 || true
+            npx -y playwright screenshot --viewport-size=1280,800 "$TARGET_URL" ../screenshots/page.png || true
+          elif [ -f package.json ]; then
+            npm install --ignore-scripts >/dev/null 2>&1 || true
+            # dev server (best effort) + screenshot, else run the repo's own test script
+            if node -e "const s=(require('./package.json').scripts||{});process.exit(s.dev||s.start?0:1)"; then
+              (npm run dev -- --port 3000 --host 127.0.0.1 > /tmp/dev.log 2>&1 &) || (npm start > /tmp/dev.log 2>&1 &)
+              sleep 5
+              npx -y playwright install --with-deps chromium >/dev/null 2>&1 || true
+              npx -y playwright screenshot --viewport-size=1280,800 http://127.0.0.1:3000 ../screenshots/page.png || true
+              npx -y playwright screenshot --viewport-size=390,844 --device="iPhone 13" http://127.0.0.1:3000 ../screenshots/mobile.png || true
+            fi
+            npm test --if-present 2>&1 | tee ../evidence/npm-test.log || true
+          elif [ -f pyproject.toml ] || [ -f requirements.txt ]; then
+            python3 -m pip install -q -r requirements.txt 2>/dev/null || true
+            python3 -m pytest -q 2>&1 | tee ../evidence/pytest.log || true
+          fi
+          ls -la ../screenshots || true
+          /tmp/callback.sh '"stage":3'
+
+      - name: Build report
+        run: |
+          cd ${{ github.workspace }}
+          node scripts/report.mjs > evidence/report.json || true
+          cat evidence/report.json || true
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-evidence-${{ inputs.correlation_id }}
+          path: |
+            screenshots/
+            evidence/
+            report.json
+          retention-days: 7
+        if: always()
+
+      - name: Stop mock server
+        if: always()
+        run: kill $(cat /tmp/mock.pid) 2>/dev/null || true
+
+      - name: Final callback
+        if: always()
+        run: |
+          ISSUES=$(node -e "try{const r=require('./evidence/report.json');console.log(JSON.stringify(r.issues||[]))}catch{console.log('[]')}" 2>/dev/null || echo '[]')
+          /tmp/callback.sh "\"status\":\"done\",\"run_id\":${{ github.run_id }},\"issues\":$ISSUES"
